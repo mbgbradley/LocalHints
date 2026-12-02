@@ -80,7 +80,7 @@ export default {
         path: url.pathname,
         query: Object.fromEntries(url.searchParams),
         body,
-        headers: { authorization: request.headers.get('Authorization') || '' },
+        headers: { authorization: request.headers.get('Authorization') || '', 'user-agent': request.headers.get('User-Agent') || '' },
         ip: request.headers.get('CF-Connecting-IP') || 'unknown',
       },
     );

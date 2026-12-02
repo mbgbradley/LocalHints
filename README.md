@@ -17,7 +17,8 @@ docs/        The website. GitHub Pages serves this folder.
   js/engine.js   ALL business rules and the API. Runs in the browser (demo) and in the Worker (live).
   js/config.js   The one setting: API_BASE ("" = demo mode, or your Worker URL = live mode)
 worker/      Cloudflare Worker (index.js) + a paste-in single-file copy (worker-single-file.js)
-guides/      STEP_BY_STEP.md (beginner setup), CLOUDFLARE_WORKER.md (reference), WALLET_RADIUS_PUSH.md
+guides/      START WITH 00_START_HERE_ROADMAP.md (then 01 map, 02 Google Wallet, 03 Apple Wallet, 04 shop messages, 05 email and other free APIs),
+             STEP_BY_STEP.md (beginner setup), CLOUDFLARE_WORKER.md (reference), WALLET_RADIUS_PUSH.md (older background)
 tests/       engine.test.mjs (Node) and browser_e2e.py (Chrome)
 CLAUDE.md    Project notes for Claude
 ```
@@ -46,3 +47,8 @@ To go live, follow `guides/STEP_BY_STEP.md`.
 - One deal list: real deals and spotted deals together, with **Newest** (default) and **Oldest** sorts, and a ❤️ on spotted deals too.
 - **Add Deal** button (right of Sort Deals). The form asks for a Deal Type and a photo of the sign (camera opens on phones). Admin sees the photo, device ID and flags.
 - "Where are you?" now accepts a **ZIP code**.
+
+## What is new in V9
+
+- The map now uses **MapLibre GL JS** with free **OpenFreeMap** pictures (no account, no key).
+- New detailed guides in `guides/`. Start with `00_START_HERE_ROADMAP.md`.

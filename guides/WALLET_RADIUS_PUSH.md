@@ -1,3 +1,5 @@
+> **Newer, more detailed guides now exist:** start with `00_START_HERE_ROADMAP.md`, then `04_WALLET_NOTIFICATIONS.md`. This older page is kept as background.
+
 # How businesses push deals to wallets within a radius
 
 This explains how LocalHints lets a business reach people near its shop and get a deal into their Apple Wallet

@@ -188,10 +188,11 @@ export async function qrSvg(text) {
   }
 }
 
-export async function loadLeaflet() {
-  loadStyle('https://unpkg.com/leaflet@1.9.4/dist/leaflet.css');
-  await loadScript('https://unpkg.com/leaflet@1.9.4/dist/leaflet.js');
-  return window.L;
+/** MapLibre GL JS (the map drawing library). The map pictures themselves come from OpenFreeMap, see MAP_STYLE in consumer.js. */
+export async function loadMapLibre() {
+  loadStyle('https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.css');
+  await loadScript('https://unpkg.com/maplibre-gl@5/dist/maplibre-gl.js');
+  return window.maplibregl;
 }
 
 export function registerServiceWorker() {

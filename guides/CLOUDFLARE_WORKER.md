@@ -13,6 +13,7 @@ Cloudflare KV namespace bound as `LH_KV`.
 | `GOOGLE_MAPS_API_KEY` | Turns on Google address verification (Geocoding API). Restrict the key to the Geocoding API. | For address check |
 | `GOOGLE_WALLET_ISSUER_ID`, `GOOGLE_WALLET_SERVICE_ACCOUNT_EMAIL`, `GOOGLE_WALLET_PRIVATE_KEY` | Turns on "Save to Google Wallet". The private key is the PEM from the service account JSON (keep the `\n` characters). | For Google Wallet |
 | `APPLE_PASS_TYPE_ID`, `APPLE_TEAM_ID`, `APPLE_WEB_SERVICE_URL` | Used in the Apple pass data. Signing the `.pkpass` is not built in yet. | Later |
+| `APPLE_PASS_CERT_PEM`, `APPLE_PASS_KEY_PEM`, `APPLE_WWDR_PEM` | Secrets for signing Apple passes (see `guides/03_APPLE_WALLET.md`). Safe to add now; the next version reads them. | Later |
 | `SITE_URL` | Your website address including the folder, e.g. `https://yourname.github.io/localhints`. Used to build password-reset and team-invite links. | For reset/invite emails |
 | `RESEND_API_KEY`, `EMAIL_FROM` | Sends email through Resend (resend.com). `EMAIL_FROM` is like `LocalHints <hello@yourdomain.com>` on a domain you verified there. Without these, reset emails are not sent. | For email |
 | `ADMIN_EMAIL` | Where the admin "Forgot password" link goes. | For admin reset |

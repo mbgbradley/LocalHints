@@ -2,7 +2,7 @@
 import { api, MODE, consumerId, ApiError } from './api.js';
 import { CATEGORIES, DEMO_CENTER } from './engine.js';
 import {
-  esc, toast, openSheet, closeSheet, qrSvg, loadLeaflet, registerServiceWorker, getBrowserLocation, guard,
+  esc, toast, openSheet, closeSheet, qrSvg, loadMapLibre, registerServiceWorker, getBrowserLocation, guard,
   milesLabel, timeLeft, fmtDate, ago, avatar, catEmoji, icon, installButtonHtml, settingsButtonHtml, bindChrome,
 } from './ui.js';
 import { initNav, navigate } from './nav.js';
@@ -297,8 +297,12 @@ function renderDiscover(v) {
 
 // ---------------------------------------------------------------- map
 
+// Free map pictures from OpenFreeMap (no account, no key). To use another provider, change this one line:
+// any MapLibre style URL works (for example a MapTiler or Protomaps style). See guides/01_MAP_MAPLIBRE.md.
+const MAP_STYLE = 'https://tiles.openfreemap.org/styles/liberty';
+
 function destroyMap() {
-  if (S.map) { S.map.remove(); S.map = null; S.layer = null; }
+  if (S.map) { S.map.remove(); S.map = null; S.markers = []; }
 }
 function renderMap(v) {
   v.innerHTML = `<div class="row between"><h1>Deal map</h1><span class="small muted">Tap a pin for details</span></div><div class="mt">${filterBar({ sort: false })}</div><div id="map" class="mt"></div>`;
@@ -308,49 +312,69 @@ function renderMap(v) {
 async function initMap() {
   const el = document.getElementById('map');
   if (!el) return;
-  let L;
-  try { L = await loadLeaflet(); } catch {
+  let M;
+  try { M = await loadMapLibre(); } catch {
     el.innerHTML = '<div class="map-fallback">The map needs an internet connection to load. The list view still works.</div>';
     return;
   }
   if (!document.getElementById('map') || S.map) return;
   const center = S.pos || (S.deals[0] ? { lat: S.deals[0].biz.lat, lng: S.deals[0].biz.lng } : DEMO_CENTER);
-  S.map = L.map(el, { zoomControl: true }).setView([center.lat, center.lng], 14);
-  L.tileLayer('https://{s}.basemaps.cartocdn.com/light_all/{z}/{x}/{y}{r}.png', {
-    maxZoom: 19, attribution: '&copy; OpenStreetMap contributors &copy; CARTO',
-  }).addTo(S.map);
-  S.layer = L.layerGroup().addTo(S.map);
+  let map;
+  try {
+    map = new M.Map({ container: el, style: MAP_STYLE, center: [center.lng, center.lat], zoom: 14, attributionControl: { compact: true } });
+  } catch {
+    el.innerHTML = '<div class="map-fallback">This phone or browser cannot draw the map (it needs WebGL). The list view still works.</div>';
+    return;
+  }
+  map.addControl(new M.NavigationControl({ showCompass: false }), 'top-right');
+  let ready = false;
+  map.on('load', () => { ready = true; });
+  // if the map style itself cannot be downloaded (offline, provider down) say so instead of showing a blank box
+  map.on('error', () => { if (!ready && !el.querySelector('.map-fallback')) el.insertAdjacentHTML('beforeend', '<div class="map-fallback map-fallback-over">The map pictures could not load right now. The list view still works.</div>'); });
+  S.map = map;
+  S.markers = [];
   drawPins(true);
 }
 const popHeart = (id) => { const on = !!passFor(id); return `<button class="popheart ${on ? 'on' : ''}" data-popheart="${esc(id)}" aria-pressed="${on}" aria-label="${on ? 'Saved to your Favorites. Tap to remove it' : 'Save to your Favorites'}">${icon('heart', 18, on)}</button>`; };
 function drawPins(fit) {
-  const L = window.L;
-  if (!S.map || !L) return;
-  S.layer.clearLayers();
-  const pts = [];
+  const M = window.maplibregl;
+  if (!S.map || !M) return;
+  for (const m of S.markers) m.marker.remove();
+  S.markers = [];
+  const bounds = new M.LngLatBounds();
+  let count = 0;
   const byBiz = new Map();
   for (const d of filteredDeals()) (byBiz.get(d.biz.id) || byBiz.set(d.biz.id, []).get(d.biz.id)).push(d);
+  const addPin = (b, lat, lng, ds, saved, where) => {
+    const el = document.createElement('div');
+    el.className = 'lh-pin';
+    el.setAttribute('role', 'button');
+    el.tabIndex = 0;
+    el.setAttribute('aria-label', `${b.name}${where ? ', ' + where : ''}`);
+    el.innerHTML = `<div style="width:44px;height:44px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);background:${esc(ds[0].color)};box-shadow:0 2px 8px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;border:${saved ? '3px solid #e11d48' : '2px solid #fff'}"><span style="transform:rotate(45deg);font-size:22px">${esc(b.emoji)}</span></div>`;
+    const html = `<b>${esc(b.name)}</b>${where ? ' · ' + esc(where) : ''}<br>${ds.map((d) => `<div class="popdeal"><a href="#" data-popdeal="${esc(d.id)}">${esc(d.label)}: ${esc(d.title)}</a>${popHeart(d.id)}</div>`).join('')}`;
+    const popup = new M.Popup({ offset: { top: [0, 0], 'top-left': [0, 0], 'top-right': [0, 0], bottom: [0, -46], 'bottom-left': [0, -46], 'bottom-right': [0, -46], left: [0, -23], right: [0, -23] }, maxWidth: '270px' }).setHTML(html);
+    const marker = new M.Marker({ element: el, anchor: 'bottom' }).setLngLat([lng, lat]).setPopup(popup).addTo(S.map);
+    popup.on('open', () => { for (const o of S.markers) if (!o.me && o.marker !== marker && o.marker.getPopup().isOpen()) o.marker.togglePopup(); }); // one popup at a time
+    el.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); marker.togglePopup(); } };
+    S.markers.push({ marker, lat, lng });
+    bounds.extend([lng, lat]); count++;
+  };
   for (const [, ds] of byBiz) {
     const b = ds[0].biz;
     const saved = ds.some((d) => passFor(d.id));
-    const icon = L.divIcon({
-      className: '', iconSize: [44, 44], iconAnchor: [22, 44],
-      html: `<div style="width:44px;height:44px;border-radius:50% 50% 50% 4px;transform:rotate(-45deg);background:${esc(ds[0].color)};box-shadow:0 2px 8px rgba(0,0,0,.3);display:flex;align-items:center;justify-content:center;border:${saved ? '3px solid #e11d48' : '2px solid #fff'}"><span style="transform:rotate(45deg);font-size:20px">${esc(b.emoji)}</span></div>`,
-    });
-    const m = L.marker([b.lat, b.lng], { icon }).addTo(S.layer);
-    const popup = (where) => `<b>${esc(b.name)}</b>${where ? ' · ' + esc(where) : ''}<br>${ds.map((d) => `<div class="popdeal"><a href="#" data-popdeal="${esc(d.id)}">${esc(d.label)}: ${esc(d.title)}</a>${popHeart(d.id)}</div>`).join('')}`;
-    m.bindPopup(popup(b.locations && b.locations.length ? 'Main location' : ''));
-    pts.push([b.lat, b.lng]);
-    for (const loc of b.locations || []) {
-      L.marker([loc.lat, loc.lng], { icon }).addTo(S.layer).bindPopup(popup(loc.name));
-      pts.push([loc.lat, loc.lng]);
-    }
+    addPin(b, b.lat, b.lng, ds, saved, b.locations && b.locations.length ? 'Main location' : '');
+    for (const loc of b.locations || []) addPin(b, loc.lat, loc.lng, ds, saved, loc.name);
   }
   if (S.pos) {
-    L.circleMarker([S.pos.lat, S.pos.lng], { radius: 8, color: '#fff', weight: 3, fillColor: '#2563eb', fillOpacity: 1 }).addTo(S.layer).bindTooltip('You are here');
-    pts.push([S.pos.lat, S.pos.lng]);
+    const dot = document.createElement('div');
+    dot.title = 'You are here';
+    dot.setAttribute('aria-label', 'You are here');
+    dot.style.cssText = 'width:16px;height:16px;border-radius:50%;background:#2563eb;border:3px solid #fff;box-shadow:0 0 0 2px rgba(37,99,235,.35)';
+    S.markers.push({ marker: new M.Marker({ element: dot }).setLngLat([S.pos.lng, S.pos.lat]).addTo(S.map), lat: S.pos.lat, lng: S.pos.lng, me: true });
+    bounds.extend([S.pos.lng, S.pos.lat]); count++;
   }
-  if (fit && pts.length) S.map.fitBounds(pts, { padding: [40, 40], maxZoom: 16 });
+  if (fit && count) S.map.fitBounds(bounds, { padding: 50, maxZoom: 16, duration: 0 });
 }
 document.addEventListener('click', (e) => {
   const a = e.target.closest('[data-popdeal]');
@@ -372,8 +396,9 @@ document.addEventListener('click', (e) => {
 });
 function reopenPopup(dealId) {
   const d = S.deals.find((x) => x.id === dealId);
-  if (!d || !S.map || !S.layer) return;
-  S.layer.eachLayer((m) => { if (m.getLatLng && Math.abs(m.getLatLng().lat - d.biz.lat) < 1e-9 && Math.abs(m.getLatLng().lng - d.biz.lng) < 1e-9 && m.openPopup) m.openPopup(); });
+  if (!d || !S.map) return;
+  const hit = S.markers.find((m) => !m.me && Math.abs(m.lat - d.biz.lat) < 1e-9 && Math.abs(m.lng - d.biz.lng) < 1e-9);
+  if (hit && !hit.marker.getPopup().isOpen()) hit.marker.togglePopup();
 }
 
 // ---------------------------------------------------------------- Main Street Loop
@@ -569,7 +594,7 @@ function locationSheet() {
     ${S.pos ? '<button class="btn btn-block mt" id="clearLoc">Clear my location</button>' : ''}`);
   const done = async () => {
     closeSheet(true); S.loading = true; shell(); await loadDeals(); S.loading = false; shell();
-    if (S.map && S.pos) S.map.setView([S.pos.lat, S.pos.lng], 13); // the map moves to the same point
+    if (S.map && S.pos) S.map.jumpTo({ center: [S.pos.lng, S.pos.lat], zoom: 13 }); // the map moves to the same point
     if (S.map) drawPins();
   };
   el.querySelector('#gps').onclick = (e) => guard(e.currentTarget, async () => { setPos({ ...(await getBrowserLocation()), label: 'My location' }); await done(); });

@@ -29,7 +29,8 @@ tests/                engine.test.mjs (Node, in-memory store) and browser_e2e.py
 worker/               Cloudflare Worker: index.js wraps engine.js and stores state in KV (binding LH_KV)
   worker-single-file.js   GENERATED paste-in copy (engine + seed + index). Regenerate after engine/seed changes.
   wrangler.toml
-guides/               STEP_BY_STEP.md (beginner), CLOUDFLARE_WORKER.md (settings + API), WALLET_RADIUS_PUSH.md
+guides/               00_START_HERE_ROADMAP.md, 01_MAP_MAPLIBRE.md, 02_GOOGLE_WALLET.md, 03_APPLE_WALLET.md, 04_WALLET_NOTIFICATIONS.md, 05_FREE_EXTRA_APIS.md (detailed, beginner, check-box guides),
+                       STEP_BY_STEP.md (beginner), CLOUDFLARE_WORKER.md (settings + API), WALLET_RADIUS_PUSH.md (older background)
 ```
 
 **The key idea:** `engine.js` is one ES module with `handle(ctx, req) -> {status, body}`. In demo mode the
@@ -134,7 +135,7 @@ close the account.
 - **Emoji icons:** any emoji is accepted. `firstEmoji()` keeps one whole grapheme (flags, family, skin-tone, ZWJ). The UI has
   `emojiFieldHtml/bindEmoji` in ui.js: a typed/pasted field plus a "Choose an emoji" panel. Used at signup and in the profile.
 - **`POST /api/share`** records that a pass was shared (`sharedAt`).
-- After engine/seed changes regenerate `worker/worker-single-file.js`; bump `CACHE` in `docs/sw.js` (now `localhints-v6`).
+- After engine/seed changes regenerate `worker/worker-single-file.js`; bump `CACHE` in `docs/sw.js` (now `localhints-v7`).
 - `node --check file.js` treats files as CommonJS and misses ES-module template errors. Copy to a `.mjs` first, or open the page.
 
 ## Settings (Worker, not committed)
@@ -203,3 +204,19 @@ close the account.
 - **ZIP location:** "Where are you?" has a 5-digit numeric box and "Use my zip code". `lookupZip()` calls the free `api.zippopotam.us` from the
   browser (US only, no key). The result becomes `S.pos` (`label: 'ZIP 10001'`), deals re-sort by distance from that point, and the Map recenters on it.
 - Tests: `tests/engine.test.mjs` (76 checks) and `tests/browser_e2e.py` cover all of the above; the ZIP service is mocked in the browser test.
+
+## V9 additions (MapLibre + guides)
+
+- **Map:** Leaflet is gone. `loadMapLibre()` (ui.js) loads MapLibre GL JS 5 from unpkg; `MAP_STYLE` (top of the map section in consumer.js) is the
+  OpenFreeMap "liberty" style (no key). Pins are `maplibregl.Marker` with an HTML element (`.lh-pin`), popups are `maplibregl.Popup` with the same
+  `.popdeal` / `.popheart` markup. State: `S.map`, `S.markers = [{marker, lat, lng, me?}]`. Pin outline is red when any deal there is hearted.
+  One popup open at a time. Changing location rebuilds the map centered on `S.pos`. Failures show `.map-fallback` text (offline, no WebGL, style down).
+  To swap providers change only `MAP_STYLE`.
+- **Tests:** `tests/map_stub_e2e.py` replaces `maplibre-gl.js` with a stand-in (the real library needs internet). It checks pins, red outline, popup heart,
+  and ZIP centering. The real MapLibre API calls (`Map`, `Marker`, `Popup`, `LngLatBounds`, `fitBounds`, `jumpTo`, `togglePopup`, `getPopup().isOpen()`)
+  could not be run offline, so test the Map tab on a real phone after upload.
+- **Guides** (`guides/00..05`) are written for a tired beginner: check boxes, "You should see", "If it did not work". They define the Worker setting names the next
+  version will read: `APPLE_PASS_CERT_PEM`, `APPLE_PASS_KEY_PEM`, `APPLE_WWDR_PEM` (secrets) plus the existing `APPLE_*` and `GOOGLE_WALLET_*` ones.
+- **Not built (see guide 04):** shop "Message savers", Apple pass signing, Apple web service (`/api/apple/v1/...`), APNs pushes, Google `addMessage`.
+  Open question to verify first: whether a Cloudflare Worker can make Apple's certificate-based push connection (fallback: a small helper service).
+  Google passes share one class (`localhints_offer`), so per-deal messaging means one `addMessage` per pass unless classes become per-deal.
